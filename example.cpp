@@ -44,7 +44,7 @@ int main()
     size_t main = engine.createScene(); 
     size_t secondary = engine.createScene();
 
-    engine.setDirLight(main, glm::vec3(-2.0f, 0.5f, -0.5f));
+    engine.setDirLight(main, glm::vec3(2.0f, 3.5f, 2.0f));
     engine.setDirLight(secondary, glm::vec3(-2.0f, 0.5f, -0.5f));
     
     engine.setDirLightColor(secondary, glm::vec3(5.5f, 6.0f, 6.0f));
@@ -68,6 +68,19 @@ int main()
     engine.addObject(suzanne);
     size_t helmet = engine.addObject(main, "damaged_helmet/DamagedHelmet.gltf", glm::rotate(glm::mat4(1), glm::radians(180.f), glm::vec3(0, 0, 1)), "damaged_helmet/Default_albedo.jpg", "damaged_helmet/Default_metalRoughness.jpg", "damaged_helmet/Default_normal.jpg");
     size_t helmet2 = engine.addObject(main, "damaged_helmet/DamagedHelmet.gltf", glm::rotate(glm::mat4(1), glm::radians(180.f), glm::vec3(0, 0, 1)), "damaged_helmet/Default_albedo.jpg", "damaged_helmet/Default_metalRoughness.jpg", "damaged_helmet/Default_normal.jpg");
+
+    tiny_engine::Object table;
+    table.scene_id = main;
+    table.gltf_model_path = "table/coffee_table_round_01_4k.gltf";
+    table.albedo_path = "table/coffee_table_round_01_diff_4k.jpg";
+    table.normal_path = "table/coffee_table_round_01_nor_gl_4k.jpg";
+    table.mr_path = "table/coffee_table_round_01_arm_4k.jpg";
+    glm::mat4 table_pos = glm::scale(glm::mat4(1), glm::vec3(6, 6, 6));
+    table_pos = glm::rotate(table_pos, glm::radians(180.f), glm::vec3(1, 0, 0));
+    table_pos = glm::translate(table_pos, glm::vec3(0.2, -0.65, 0));
+    table.pos = table_pos;
+
+    engine.addObject(table);
 
     engine.setPointLightsCount(main, 2);
     engine.setPointLightColor(main, glm::vec3(3.0f, 0.0f, 0.0f), 0);
@@ -104,6 +117,8 @@ int main()
             hpos.z -= speed * engine.getDeltaTime();
 
         engine.setView(main, camera.GetViewMatrix());
+
+        // engine.setView(main, glm::lookAt(glm::vec3(sin((float)glfwGetTime()) * 12, -1.f, cos((float)glfwGetTime()) * 12), glm::vec3(1.f, 0, 0), glm::vec3(0.0f, 1.0f, 0.0f)));
 
         double t = glfwGetTime();
         glm::vec3 pos(sin(t) * 2 , -1, cos(t) * 2);

@@ -138,7 +138,6 @@ vec2 VectorToLatLong(vec3 dir) {
     vec2 uv;
     uv.x = atan(dir.z, dir.x) * (0.5 / PI) + 0.5;
     uv.y = asin(dir.y) * (1.0 / PI) + 0.5;
-    
     return uv;
 }
 
