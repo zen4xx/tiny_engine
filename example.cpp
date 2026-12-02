@@ -44,14 +44,14 @@ int main()
     size_t main = engine.createScene(); 
     size_t secondary = engine.createScene();
 
-    engine.setDirLight(main, glm::vec3(2.0f, 3.5f, 2.0f));
+    engine.setDirLight(main, glm::normalize(-engine.getSceneEnv(main).toSun));
     engine.setDirLight(secondary, glm::vec3(-2.0f, 0.5f, -0.5f));
     
     engine.setDirLightColor(secondary, glm::vec3(5.5f, 6.0f, 6.0f));
     engine.setAmbient(secondary, glm::vec3(1.5f, 1.5f, 1.5f));
     
-    engine.setDirLightColor(main, glm::vec3(1.95f, 1.55f, 1.15f));
-    engine.setAmbient(main, glm::vec3(0.08f, 0.10f, 0.18f));
+    engine.setDirLightColor(main, glm::normalize(engine.getSceneEnv(main).color));
+    engine.setAmbient(main, glm::vec3(0.f, 0.f, 0.f));
 
     engine.setDrawDistance(main, 50.f);
     
@@ -90,7 +90,7 @@ int main()
 
     glm::vec3 hpos(3.0f, 0.0f, 0.0f);
     float speed = 3.0f;
-    
+
     while (engine.isWindowOpen())
     {
         if (engine.isKeyPressed(GLFW_KEY_W))
@@ -116,9 +116,9 @@ int main()
         if(engine.isKeyPressed(GLFW_KEY_UP))
             hpos.z -= speed * engine.getDeltaTime();
 
-        engine.setView(main, camera.GetViewMatrix());
+        // engine.setView(main, camera.GetViewMatrix());
 
-        // engine.setView(main, glm::lookAt(glm::vec3(sin((float)glfwGetTime()) * 12, -1.f, cos((float)glfwGetTime()) * 12), glm::vec3(1.f, 0, 0), glm::vec3(0.0f, 1.0f, 0.0f)));
+        engine.setView(main, glm::lookAt(glm::vec3(sin((float)glfwGetTime()) * 12, -1.f, cos((float)glfwGetTime()) * 12), glm::vec3(1.f, 0, 0), glm::vec3(0.0f, 1.0f, 0.0f)));
 
         double t = glfwGetTime();
         glm::vec3 pos(sin(t) * 2 , -1, cos(t) * 2);

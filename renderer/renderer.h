@@ -80,7 +80,7 @@ public:
             env_path = skybox_path;
 
         uint32_t mip_levels = 0;
-        VkFormat env_format = createEnvironmentTextureImage(env_path.c_str(), sd.skyboxImage, sd.skyboxMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, m_physical_device, mip_levels);
+        VkFormat env_format = createEnvironmentTextureImage(env_path.c_str(), sd.skyboxImage, sd.skyboxMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, m_physical_device, mip_levels, &m_scenes[scene_id].env);
 
         createTextureImageView(&sd.skyboxView, sd.skyboxImage, m_device, mip_levels, env_format);
         // Longitude wraps around (REPEAT U); latitude must clamp at the poles (CLAMP V).
@@ -100,6 +100,10 @@ public:
         m_scenes[scene_id].destroyDescriptorPool(m_device);
         m_scenes[scene_id].createDescriptorSetsForScene(m_swap_chain_extent, m_allocator, m_descriptor_set_layout, m_shadow_image_view, m_shadow_sampler, m_device);
     };
+    inline EnvSun getSceneEnv(size_t scene_id)
+    {
+        return m_scenes[scene_id].env;
+    }
 
 private:
     bool checkValidationLayerSupport();

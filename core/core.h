@@ -32,6 +32,7 @@ public:
     inline size_t createScene(const std::string &skybox_path="_default") { return m_renderer->createScene(skybox_path); };
     // If objects are added to the scene, the function must be called before drawScene() 
     inline void updateScene(size_t scene_id) { m_renderer->updateScene(scene_id); };
+    inline EnvSun getSceneEnv(size_t scene_id) { return m_renderer->getSceneEnv(scene_id); };
 
     inline void setView(size_t scene_id, glm::mat4 view) { m_renderer->setView(scene_id, view); };
     inline void setDrawDistance(size_t scene_id, float distance) { m_renderer->setDrawDistance(scene_id, distance); };

@@ -176,6 +176,42 @@ std::vector<const char *> getRequiredExtensions(bool isDebug)
     return extensions;
 }
 
+static EnvSun extractSunFromEquirect(const float* px, int w, int h)
+{
+    auto lum = [](glm::vec3 c){ return glm::dot(c, glm::vec3(0.2126f, 0.7152f, 0.0722f)); };
+
+    float maxL = 0.0f;
+    for (int i = 0; i < w * h; ++i)
+        maxL = std::max(maxL, lum({px[4*i], px[4*i+1], px[4*i+2]}));
+
+    const float threshold = 0.9f * maxL;
+
+    glm::vec3 sumDir(0), sumCol(0);
+    float sumW = 0.0f;
+    for (int y = 0; y < h; ++y) {
+        float phi = ((y + 0.5f) / h - 0.5f) * glm::pi<float>();
+        float cosPhi = std::cos(phi);
+        for (int x = 0; x < w; ++x) {
+            float theta = ((x + 0.5f) / w - 0.5f) * 2.0f * glm::pi<float>();
+            glm::vec3 c(px[4*(y*w+x)], px[4*(y*w+x)+1], px[4*(y*w+x)+2]);
+            float L = lum(c);
+            if (L < threshold) continue;
+
+            glm::vec3 dir(cosPhi * std::cos(theta), std::sin(phi), cosPhi * std::sin(theta));
+            float wgt = L * cosPhi;
+            sumDir += dir * wgt;
+            sumCol += c * wgt;
+            sumW   += wgt;
+        }
+    }
+    EnvSun s;
+    if (sumW > 0.0f) {
+        s.toSun = glm::normalize(sumDir);
+        s.color = sumCol / sumW;
+    }
+    return s;
+}
+
 QueueFamilyIndices findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface)
 {
     QueueFamilyIndices indices;
@@ -1888,12 +1924,14 @@ void createTextureImage(const char *texture_path, VkImage &image, VmaAllocation 
         *out_mip_levels = mip_levels;
 }
 
-VkFormat createEnvironmentTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, VkPhysicalDevice physical_device, uint32_t &out_mip_levels)
+VkFormat createEnvironmentTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, VkPhysicalDevice physical_device, uint32_t &out_mip_levels, EnvSun *env)
 {
     int texWidth, texHeight, texChannels;
     float *pixels = stbi_loadf(texture_path, &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
     if (!pixels)
         err(("Failed to load environment texture: " + std::string(texture_path)).c_str(), 1);
+
+    *env = extractSunFromEquirect(pixels, texWidth, texHeight);
 
     VkFormat format = VK_FORMAT_R32G32B32A32_SFLOAT;
     VkFormatProperties formatProps{};

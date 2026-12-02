@@ -33,6 +33,8 @@ public:
     std::vector<_Object> objects;
     float draw_distance = 10;
 
+    EnvSun env{};
+
     _SceneData scene_data;
 };
 

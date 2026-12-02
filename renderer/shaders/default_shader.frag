@@ -187,6 +187,7 @@ void main() {
     float NdotV = max(dot(N, V), 0.0);
     vec3 F0 = mix(vec3(0.04), albedo, metallic);
     vec3 Lo = vec3(0.0);
+    float shadow = 1.0;
 
     // --- Directional Light + CSM Shadows ---
     {
@@ -196,7 +197,6 @@ void main() {
         if (dot(dir, dir) > 1e-8 && dot(radiance, radiance) > 0.0) {
             vec3 L = normalize(-dir);
 
-            float shadow = 1.0;
             float viewDepth = abs(fragViewPos.z);
             
             int cascadeIndex = 3;
@@ -275,9 +275,12 @@ void main() {
     vec3 kS = F;
     vec3 kD = (1.0 - kS) * (1.0 - metallic);
 
-    vec3 ambient = (kD * albedo * diffuseEnv + reflectionColor * kS) * ao;
+    const float AMBIENT_SHADOW = 0.25; 
+    float fill = mix(1.0, shadow, AMBIENT_SHADOW);
 
-    ambient += ubo.ambient * albedo * (1.0 - metallic) * ao;
+    vec3 ambient = (kD * albedo * diffuseEnv + reflectionColor * kS) * ao * fill;
+    ambient += ubo.ambient * albedo * (1.0 - metallic) * ao * fill;
+
     vec3 color = ambient + Lo;
 
     // --- Post-Processing ---
