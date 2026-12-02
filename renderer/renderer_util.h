@@ -286,17 +286,17 @@ struct _SceneData
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> descriptorSets;
     
-    VkBuffer uniformBuffer;
-    VmaAllocation uniformBufferMemory;
-    void *uniformBufferMapped;
+    VkBuffer uniformBuffer = VK_NULL_HANDLE;
+    VmaAllocation uniformBufferMemory = VK_NULL_HANDLE;
+    void *uniformBufferMapped = nullptr;
 
     glm::mat4 cascadeViewProjMatrices[4] = { glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f) };
     glm::vec4 cascadeSplits = glm::vec4(0.0f);
 
-    VkSampler skyboxSampler;
-    VkImage skyboxImage;
-    VkImageView skyboxView;
-    VmaAllocation skyboxMemory;
+    VkSampler skyboxSampler = VK_NULL_HANDLE;
+    VkImage skyboxImage = VK_NULL_HANDLE;
+    VkImageView skyboxView = VK_NULL_HANDLE;
+    VmaAllocation skyboxMemory = VK_NULL_HANDLE;
 };
 
 bool loadModel(const std::string &filename, _Object *object);
@@ -325,9 +325,10 @@ void createUniformBuffer(VkBuffer *uniform_buffer, VmaAllocation *uniform_buffer
 void createDescriptorPool(VkDescriptorPool *descriptor_pool, uint32_t descriptor_count, VmaAllocator allocator, VkDevice device);
 void addDescriptorSet(VkDescriptorSet descriptor_set, VkBuffer uniform_buffer, VkImageView texture_image_view, VkImageView mr_image_view, VkImageView normal_image_view, VkSampler texture_sampler, VkImageView shadow_view, VkSampler shadow_sampler, VkImageView skybox_view, VkSampler skybox_sampler, VkDevice device);
 void createDescriptorSets(std::vector<VkDescriptorSet> &descriptor_sets, VkDescriptorSetLayout descriptor_set_layout, uint32_t count, VkDescriptorPool descriptor_pool, VkDevice device);
-void createTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, uint32_t mip_levels=1, VkPhysicalDevice physical_device=VK_NULL_HANDLE);
-void createTextureImageView(VkImageView *texture_image_view, VkImage image, VkDevice device, uint32_t mip_levels=1);
-void createTextureSampler(VkSampler *texture_sampler, VkPhysicalDevice physical_device, VkDevice device, uint32_t mip_levels=1);
+void createTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, uint32_t mip_levels=1, VkPhysicalDevice physical_device=VK_NULL_HANDLE, bool srgb=true, uint32_t *out_mip_levels=nullptr);
+VkFormat createEnvironmentTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, VkPhysicalDevice physical_device, uint32_t &out_mip_levels);
+void createTextureImageView(VkImageView *texture_image_view, VkImage image, VkDevice device, uint32_t mip_levels=1, VkFormat format=VK_FORMAT_R8G8B8A8_SRGB);
+void createTextureSampler(VkSampler *texture_sampler, VkPhysicalDevice physical_device, VkDevice device, uint32_t mip_levels=1, VkSamplerAddressMode address_u=VK_SAMPLER_ADDRESS_MODE_REPEAT, VkSamplerAddressMode address_v=VK_SAMPLER_ADDRESS_MODE_REPEAT, VkSamplerAddressMode address_w=VK_SAMPLER_ADDRESS_MODE_REPEAT);
 void createDepthResources(VkImage &depth_image, VmaAllocation &depth_image_memory, VkImageView &depth_image_view, VmaAllocator allocator, VkExtent2D swap_chain_extent, VkQueue graphics_queue, VkCommandPool command_pool, VkSampleCountFlagBits msaa_samples, VkPhysicalDevice physical_device, VkDevice device);
 void createColorResources(VkImage &color_image, VmaAllocation &color_image_memory, VkImageView &color_image_view, VmaAllocator allocator, VkExtent2D swap_chain_extent, VkFormat swap_chain_image_format, VkQueue graphics_queue, VkCommandPool command_pool, VkSampleCountFlagBits msaa_samples, VkDevice device);
 void computeBoundingSphere(_Object& obj);

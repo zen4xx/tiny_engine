@@ -11,6 +11,7 @@
 #include <map>
 #include <limits>
 #include <algorithm>
+#include <string>
 #include <fstream>
 #include <thread>
 #include <iostream>
@@ -1831,48 +1832,109 @@ void addDescriptorSet(VkDescriptorSet descriptor_set, VkBuffer uniform_buffer, V
     vkUpdateDescriptorSets(device, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
 }
 
-void createTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, uint32_t mip_levels, VkPhysicalDevice physical_device)
+static uint32_t fullMipLevels(int32_t width, int32_t height)
+{
+    uint32_t levels = 1;
+    while (width > 1 || height > 1)
+    {
+        width = std::max(width / 2, 1);
+        height = std::max(height / 2, 1);
+        ++levels;
+    }
+    return levels;
+}
+
+void createTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, uint32_t mip_levels, VkPhysicalDevice physical_device, bool srgb, uint32_t *out_mip_levels)
 {
     int texWidth, texHeight, texChannels;
     stbi_uc *pixels = stbi_load(texture_path, &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
+    if (!pixels)
+        err(("Failed to load texture: " + std::string(texture_path)).c_str(), 1);
 
-    VkDeviceSize imageSize = texWidth * texHeight * 4; // 4 is channels count (rgba)
+    VkFormat format = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+
+    uint32_t maxLevels = fullMipLevels(texWidth, texHeight);
+    if (mip_levels == 0 || mip_levels > maxLevels)
+        mip_levels = maxLevels;
+
+    VkDeviceSize imageSize = static_cast<VkDeviceSize>(texWidth) * texHeight * 4; // rgba
 
     VkBuffer stagingBuffer;
     VmaAllocation stagingBufferMemory;
-
     createBuffer(imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_AUTO, nullptr, &stagingBuffer, &stagingBufferMemory, allocator);
 
     void *data;
     vmaMapMemory(allocator, stagingBufferMemory, &data);
     memcpy(data, pixels, static_cast<size_t>(imageSize));
     vmaUnmapMemory(allocator, stagingBufferMemory);
-
     stbi_image_free(pixels);
 
     if (mip_levels > 1)
-        createImage(texWidth, texHeight, VK_FORMAT_R8G8B8A8_SRGB, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, image, image_memory, allocator, mip_levels);
-    else 
-        createImage(texWidth, texHeight, VK_FORMAT_R8G8B8A8_SRGB, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, image, image_memory, allocator, mip_levels);
-    
-    transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, command_pool, graphics_queue, device);
+        createImage(texWidth, texHeight, format, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, image, image_memory, allocator, mip_levels);
+    else
+        createImage(texWidth, texHeight, format, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, image, image_memory, allocator, mip_levels);
+
+    transitionImageLayout(image, format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, command_pool, graphics_queue, device);
     copyBufferToImage(stagingBuffer, image, static_cast<uint32_t>(texWidth), static_cast<uint32_t>(texHeight), command_pool, graphics_queue, device);
 
     if (mip_levels > 1)
-        generateMipmaps(image, VK_FORMAT_R8G8B8A8_SRGB, texWidth, texHeight, mip_levels, device, physical_device, command_pool, graphics_queue);
+        generateMipmaps(image, format, texWidth, texHeight, mip_levels, device, physical_device, command_pool, graphics_queue);
     else
-        transitionImageLayout(image, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, command_pool, graphics_queue, device);
+        transitionImageLayout(image, format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, command_pool, graphics_queue, device);
 
     vmaDestroyBuffer(allocator, stagingBuffer, stagingBufferMemory);
+
+    if (out_mip_levels)
+        *out_mip_levels = mip_levels;
 }
 
-void createTextureImageView(VkImageView *texture_image_view, VkImage image, VkDevice device, uint32_t mip_levels)
+VkFormat createEnvironmentTextureImage(const char *texture_path, VkImage &image, VmaAllocation &image_memory, VmaAllocator allocator, VkCommandPool command_pool, VkQueue graphics_queue, VkDevice device, VkPhysicalDevice physical_device, uint32_t &out_mip_levels)
+{
+    int texWidth, texHeight, texChannels;
+    float *pixels = stbi_loadf(texture_path, &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
+    if (!pixels)
+        err(("Failed to load environment texture: " + std::string(texture_path)).c_str(), 1);
+
+    VkFormat format = VK_FORMAT_R32G32B32A32_SFLOAT;
+    VkFormatProperties formatProps{};
+    vkGetPhysicalDeviceFormatProperties(physical_device, format, &formatProps);
+    if (!(formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
+        err("R32G32B32A32_SFLOAT does not support linear filtering on this device", 1);
+
+    uint32_t mip_levels = fullMipLevels(texWidth, texHeight);
+    VkDeviceSize imageSize = static_cast<VkDeviceSize>(texWidth) * texHeight * 4 * sizeof(float);
+
+    VkBuffer stagingBuffer;
+    VmaAllocation stagingBufferMemory;
+    createBuffer(imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_AUTO, nullptr, &stagingBuffer, &stagingBufferMemory, allocator);
+
+    void *data;
+    vmaMapMemory(allocator, stagingBufferMemory, &data);
+    memcpy(data, pixels, static_cast<size_t>(imageSize));
+    vmaUnmapMemory(allocator, stagingBufferMemory);
+    stbi_image_free(pixels);
+
+    createImage(texWidth, texHeight, format, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL,
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, image, image_memory, allocator, mip_levels);
+
+    transitionImageLayout(image, format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, command_pool, graphics_queue, device);
+    copyBufferToImage(stagingBuffer, image, static_cast<uint32_t>(texWidth), static_cast<uint32_t>(texHeight), command_pool, graphics_queue, device);
+    generateMipmaps(image, format, texWidth, texHeight, mip_levels, device, physical_device, command_pool, graphics_queue);
+
+    vmaDestroyBuffer(allocator, stagingBuffer, stagingBufferMemory);
+
+    out_mip_levels = mip_levels;
+    return format;
+}
+
+void createTextureImageView(VkImageView *texture_image_view, VkImage image, VkDevice device, uint32_t mip_levels, VkFormat format)
 {
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = image;
     viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    viewInfo.format = VK_FORMAT_R8G8B8A8_SRGB;
+    viewInfo.format = format;
     viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     viewInfo.subresourceRange.baseMipLevel = 0;
     viewInfo.subresourceRange.levelCount = mip_levels;
@@ -1886,16 +1948,16 @@ void createTextureImageView(VkImageView *texture_image_view, VkImage image, VkDe
     }
 }
 
-void createTextureSampler(VkSampler *texture_sampler, VkPhysicalDevice physical_device, VkDevice device, uint32_t mip_levels)
+void createTextureSampler(VkSampler *texture_sampler, VkPhysicalDevice physical_device, VkDevice device, uint32_t mip_levels, VkSamplerAddressMode address_u, VkSamplerAddressMode address_v, VkSamplerAddressMode address_w)
 {
     VkSamplerCreateInfo samplerInfo{};
     samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     samplerInfo.magFilter = VK_FILTER_LINEAR;
     samplerInfo.minFilter = VK_FILTER_LINEAR;
 
-    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeU = address_u;
+    samplerInfo.addressModeV = address_v;
+    samplerInfo.addressModeW = address_w;
 
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(physical_device, &properties);
@@ -1911,10 +1973,7 @@ void createTextureSampler(VkSampler *texture_sampler, VkPhysicalDevice physical_
     samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     samplerInfo.mipLodBias = 0.0f;
     samplerInfo.minLod = 0.0f;
-    if (mip_levels > 1)
-        samplerInfo.maxLod = static_cast<float>(mip_levels);
-    else
-        samplerInfo.maxLod = 0.0f;
+    samplerInfo.maxLod = (mip_levels > 1) ? static_cast<float>(mip_levels - 1) : 0.0f;
 
     VkResult res = vkCreateSampler(device, &samplerInfo, nullptr, texture_sampler);
     if (res != VK_SUCCESS)
@@ -2561,8 +2620,8 @@ void generateMipmaps(VkImage image, VkFormat imageFormat, int32_t texWidth, int3
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.baseArrayLayer = 0;
     barrier.subresourceRange.layerCount = 1;
-    barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = mipLevels;
+    barrier.subresourceRange.baseMipLevel = 1;
+    barrier.subresourceRange.levelCount = mipLevels - 1;
 
     barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;

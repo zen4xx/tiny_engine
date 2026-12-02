@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <fstream>
 #include <vector>
 #include <vulkan/vulkan_core.h>
 
@@ -72,14 +73,19 @@ public:
         _Scene scene(m_allocator);
         m_scenes.push_back(std::move(scene));
         size_t scene_id = m_scenes.size() - 1;
+        auto &sd = m_scenes[scene_id].scene_data;
 
-        createTextureSampler(&m_scenes[scene_id].scene_data.skyboxSampler, m_physical_device, m_device, 9);
-        if (skybox_path != "_default")
-            createTextureImage(skybox_path.c_str(), m_scenes[scene_id].scene_data.skyboxImage, m_scenes[scene_id].scene_data.skyboxMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 9, m_physical_device);
-        else
-            createTextureImage("tiny_engine_assets/textures/skybox.hdr", m_scenes[scene_id].scene_data.skyboxImage, m_scenes[scene_id].scene_data.skyboxMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 9, m_physical_device);
-    
-        createTextureImageView(&m_scenes[scene_id].scene_data.skyboxView, m_scenes[scene_id].scene_data.skyboxImage, m_device, 9);
+        std::string env_path = "tiny_engine_assets/textures/skybox.hdr";
+        if (skybox_path != "_default" && std::ifstream(skybox_path).is_open())
+            env_path = skybox_path;
+
+        uint32_t mip_levels = 0;
+        VkFormat env_format = createEnvironmentTextureImage(env_path.c_str(), sd.skyboxImage, sd.skyboxMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, m_physical_device, mip_levels);
+
+        createTextureImageView(&sd.skyboxView, sd.skyboxImage, m_device, mip_levels, env_format);
+        // Longitude wraps around (REPEAT U); latitude must clamp at the poles (CLAMP V).
+        createTextureSampler(&sd.skyboxSampler, m_physical_device, m_device, mip_levels,
+                             VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_REPEAT);
 
         return scene_id;
     };

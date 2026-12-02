@@ -80,9 +80,12 @@ void _Scene::deleteScene(VmaAllocator allocator, VkDevice device)
         vmaDestroyBuffer(allocator, scene_data.uniformBuffer, scene_data.uniformBufferMemory);
     }
 
-    vkDestroyImageView(device, scene_data.skyboxView, nullptr);
-    vmaDestroyImage(allocator, scene_data.skyboxImage, scene_data.skyboxMemory);
-    vkDestroySampler(device, scene_data.skyboxSampler, nullptr);
+    if (scene_data.skyboxView != VK_NULL_HANDLE)
+        vkDestroyImageView(device, scene_data.skyboxView, nullptr);
+    if (scene_data.skyboxImage != VK_NULL_HANDLE)
+        vmaDestroyImage(allocator, scene_data.skyboxImage, scene_data.skyboxMemory);
+    if (scene_data.skyboxSampler != VK_NULL_HANDLE)
+        vkDestroySampler(device, scene_data.skyboxSampler, nullptr);
 
     destroyDescriptorPool(device);
 

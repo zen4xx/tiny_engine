@@ -314,19 +314,19 @@ size_t Renderer::addObject(size_t scene_id, const std::vector<Vertex> &vertices,
 
     // metalRoughness
     if (mr_path != "_default" && std::ifstream(mr_path).is_open())
-        createTextureImage(mr_path.c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage(mr_path.c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
     else 
-        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
 
-    createTextureImageView(&object.metalRoughnessImageView, object.metalRoughnessImage, m_device);
+    createTextureImageView(&object.metalRoughnessImageView, object.metalRoughnessImage, m_device, 1, VK_FORMAT_R8G8B8A8_UNORM);
 
     // normal
     if (normal_path != "_default" && std::ifstream(normal_path).is_open())
-        createTextureImage(normal_path.c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage(normal_path.c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
     else 
-        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
 
-    createTextureImageView(&object.normalImageView, object.normalImage, m_device);
+    createTextureImageView(&object.normalImageView, object.normalImage, m_device, 1, VK_FORMAT_R8G8B8A8_UNORM);
 
     object.sampler = &m_sampler;
 
@@ -363,19 +363,19 @@ size_t Renderer::addObject(size_t scene_id, const std::string &gltf_model_path, 
 
     // metalRoughness
     if (mr_path != "_default" && std::ifstream(mr_path).is_open())
-        createTextureImage(mr_path.c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage(mr_path.c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
     else 
-        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
 
-    createTextureImageView(&object.metalRoughnessImageView, object.metalRoughnessImage, m_device);
+    createTextureImageView(&object.metalRoughnessImageView, object.metalRoughnessImage, m_device, 1, VK_FORMAT_R8G8B8A8_UNORM);
 
     // normal
     if (normal_path != "_default" && std::ifstream(normal_path).is_open())
-        createTextureImage(normal_path.c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage(normal_path.c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
     else 
-        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
 
-    createTextureImageView(&object.normalImageView, object.normalImage, m_device);
+    createTextureImageView(&object.normalImageView, object.normalImage, m_device, 1, VK_FORMAT_R8G8B8A8_UNORM);
 
 
     object.sampler = &m_sampler;
@@ -424,19 +424,19 @@ size_t Renderer::addObject(tiny_engine::Object &obj)
 
     // metalRoughness
     if (mr_path != "_default" && std::ifstream(mr_path).is_open())
-        createTextureImage(mr_path.c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage(mr_path.c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
     else 
-        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.metalRoughnessImage, object.metalRoughnessImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
 
-    createTextureImageView(&object.metalRoughnessImageView, object.metalRoughnessImage, m_device);
+    createTextureImageView(&object.metalRoughnessImageView, object.metalRoughnessImage, m_device, 1, VK_FORMAT_R8G8B8A8_UNORM);
 
     // normal
     if (normal_path != "_default" && std::ifstream(normal_path).is_open())
-        createTextureImage(normal_path.c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage(normal_path.c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
     else 
-        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device);
+        createTextureImage((default_textures + (std::string)"/black.png").c_str(), object.normalImage, object.normalImageMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, 1, m_physical_device, false);
 
-    createTextureImageView(&object.normalImageView, object.normalImage, m_device);
+    createTextureImageView(&object.normalImageView, object.normalImage, m_device, 1, VK_FORMAT_R8G8B8A8_UNORM);
 
 
     object.sampler = &m_sampler;

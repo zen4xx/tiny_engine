@@ -2,14 +2,11 @@
 
 #define MAX_POINT_LIGHTS_COUNT 16
 
-#define USE_NORMAL_MAP
-// #define NORMALMAP_RECONSTRUCT_Z
-// #define NORMALMAP_FLIP_GREEN
-// #define USE_MR_RED_AS_AO
-#define TONE_MAPPING_ACES
-// #define GAMMA_CORRECTION
-// #define ALBEDO_SRGB_DECODE
-#define USE_ENVIRONMENT_REFLECTION
+// Feature switches are injected by CMake via SHADER_DEFINES (see README).
+// Do not #define them here. Available options:
+//   USE_NORMAL_MAP, NORMALMAP_RECONSTRUCT_Z, NORMALMAP_FLIP_GREEN,
+//   USE_MR_RED_AS_AO, TONE_MAPPING, TONE_MAPPING_ACES,
+//   GAMMA_CORRECTION, ALBEDO_SRGB_DECODE
 
 layout(location = 0) in vec2 fragTexCoord;
 layout(location = 1) in vec3 fragNormal;
@@ -137,7 +134,8 @@ vec3 ACESFilm(vec3 x) {
 vec2 VectorToLatLong(vec3 dir) {
     vec2 uv;
     uv.x = atan(dir.z, dir.x) * (0.5 / PI) + 0.5;
-    uv.y = asin(dir.y) * (1.0 / PI) + 0.5;
+    uv.y = 0.5 - asin(clamp(dir.y, -1.0, 1.0)) * (1.0 / PI);
+    uv.y = 1 - uv.y;
     return uv;
 }
 
@@ -160,8 +158,12 @@ void main() {
 #ifdef USE_NORMAL_MAP
     vec3 T = normalize(fragTangent);
     T = normalize(T - dot(T, N) * N);
-    vec3 B = cross(N, T); 
-    
+    // Use the bitangent from the vertex stage: it already includes tangent.w,
+    // so mirrored UVs keep the correct handedness. Re-orthogonalize it.
+    vec3 B = normalize(fragBitangent);
+    B = normalize(B - dot(B, N) * N);
+    B = normalize(B - dot(B, T) * T);
+
     mat3 TBN = mat3(T, B, N);
 
     vec3 normalTS = texture(normalSampler, fragTexCoord).rgb * 2.0 - 1.0;
@@ -255,7 +257,6 @@ void main() {
     ao = mr.r;
 #endif
 
-#ifdef USE_ENVIRONMENT_REFLECTION
     float maxLod = float(textureQueryLevels(skyboxSampler) - 1);
 
     vec3 Nn = normalize(N);
@@ -277,10 +278,6 @@ void main() {
     vec3 ambient = (kD * albedo * diffuseEnv + reflectionColor * kS) * ao;
 
     ambient += ubo.ambient * albedo * (1.0 - metallic) * ao;
-
-#else
-    vec3 ambient = ubo.ambient * albedo * (1.0 - metallic) * ao;
-#endif
     vec3 color = ambient + Lo;
 
     // --- Post-Processing ---
