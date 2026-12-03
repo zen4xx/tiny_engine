@@ -1,6 +1,5 @@
 #include "skybox.h"
 #include <cstdint>
-#define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <cstddef>
 #include <vulkan/vulkan_core.h>
 #define VMA_IMPLEMENTATION
@@ -25,8 +24,8 @@
 #endif
 #endif
 
-#define SHADOW_MAP_WIDTH 4096
-#define SHADOW_MAP_HEIGHT 4096
+#define SHADOW_MAP_WIDTH 2048
+#define SHADOW_MAP_HEIGHT 2048
 
 std::vector<const char *> getRequiredExtensions(bool isDebug);
 
@@ -1238,7 +1237,7 @@ void recordSecondary(ThreadData *thread, const std::vector<_Object> &objects, co
 
         if (!visible) continue;
 
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0, 1, &scene_data.descriptorSets[it->dc_index], 0, nullptr); 
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0, 1, &scene_data.descriptorSets[current_frame * scene_data.descriptorStride + it->dc_index], 0, nullptr);
 
         vkCmdPushConstants(cmd, pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(it->pc_data), &it->pc_data);
         VkBuffer vertexBuffers[] = {it->vertexBuffer};
@@ -1296,13 +1295,35 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
         shadowScissor.extent = {SHADOW_MAP_WIDTH, SHADOW_MAP_HEIGHT};
         vkCmdSetScissor(command_buffer, 0, 1, &shadowScissor);
 
+        glm::mat4 cascadeVP = glm::transpose(scene_data.cascadeViewProjMatrices[cascade]);
+        glm::vec4 cascadePlanes[6] = {
+            cascadeVP[3] + cascadeVP[0], cascadeVP[3] - cascadeVP[0],
+            cascadeVP[3] + cascadeVP[1], cascadeVP[3] - cascadeVP[1],
+            cascadeVP[3] + cascadeVP[2], cascadeVP[3] - cascadeVP[2]
+        };
+        for (auto& p : cascadePlanes) p /= glm::length(glm::vec3(p));
+
         for (const auto& obj : objects) {
+            if (!obj.is_alive) continue;
+
+            glm::vec3 shadowCenter = glm::vec3(obj.pc_data.model * glm::vec4(obj.localCenter, 1.0f));
+            float ssx = glm::length(glm::vec3(obj.pc_data.model[0]));
+            float ssy = glm::length(glm::vec3(obj.pc_data.model[1]));
+            float ssz = glm::length(glm::vec3(obj.pc_data.model[2]));
+            float shadowRadius = obj.localRadius * std::max({ssx, ssy, ssz});
+
+            bool inCascade = true;
+            for (const auto& p : cascadePlanes) {
+                if (glm::dot(glm::vec3(p), shadowCenter) + p.w < -shadowRadius) { inCascade = false; break; }
+            }
+            if (!inCascade) continue;
+
             _PushConstantsData pc = obj.pc_data;
             pc.lightSpaceMatrix = scene_data.cascadeViewProjMatrices[cascade];
             
             vkCmdPushConstants(command_buffer, shadow_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(_PushConstantsData), &pc);
             
-            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_layout, 0, 1, &scene_data.descriptorSets[obj.dc_index], 0, nullptr);
+            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_layout, 0, 1, &scene_data.descriptorSets[current_frame * scene_data.descriptorStride + obj.dc_index], 0, nullptr);
 
             VkBuffer vertexBuffers[] = {obj.vertexBuffer};
             VkDeviceSize offsets[] = {0};
@@ -1327,7 +1348,8 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
     
     memcpy(ubo.cascadeViewProjMatrices, scene_data.cascadeViewProjMatrices, sizeof(ubo.cascadeViewProjMatrices));
     ubo.cascadeSplits = scene_data.cascadeSplits;
-    memcpy(scene_data.uniformBufferMapped, &ubo, sizeof(ubo));
+    ubo.cascadeTexelSizes = scene_data.cascadeTexelSizes;
+    memcpy(scene_data.uniformBuffersMapped[current_frame], &ubo, sizeof(ubo));
 
     VkRenderPassBeginInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -1375,7 +1397,7 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
         ++i;
     }
 
-    recordSkyboxDraw(command_buffer, skybox, scene_data.skyboxSet, pipeline_layout, extent);
+    recordSkyboxDraw(command_buffer, skybox, scene_data.skyboxSets[current_frame], pipeline_layout, extent);
     vkCmdEndRenderPass(command_buffer);
 
     res = vkEndCommandBuffer(command_buffer);
@@ -1428,13 +1450,35 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
         shadowScissor.extent = {SHADOW_MAP_WIDTH, SHADOW_MAP_HEIGHT};
         vkCmdSetScissor(command_buffer, 0, 1, &shadowScissor);
 
+        glm::mat4 cascadeVP = glm::transpose(scene_data.cascadeViewProjMatrices[cascade]);
+        glm::vec4 cascadePlanes[6] = {
+            cascadeVP[3] + cascadeVP[0], cascadeVP[3] - cascadeVP[0],
+            cascadeVP[3] + cascadeVP[1], cascadeVP[3] - cascadeVP[1],
+            cascadeVP[3] + cascadeVP[2], cascadeVP[3] - cascadeVP[2]
+        };
+        for (auto& p : cascadePlanes) p /= glm::length(glm::vec3(p));
+
         for (const auto& obj : objects) {
+            if (!obj.is_alive) continue;
+
+            glm::vec3 shadowCenter = glm::vec3(obj.pc_data.model * glm::vec4(obj.localCenter, 1.0f));
+            float ssx = glm::length(glm::vec3(obj.pc_data.model[0]));
+            float ssy = glm::length(glm::vec3(obj.pc_data.model[1]));
+            float ssz = glm::length(glm::vec3(obj.pc_data.model[2]));
+            float shadowRadius = obj.localRadius * std::max({ssx, ssy, ssz});
+
+            bool inCascade = true;
+            for (const auto& p : cascadePlanes) {
+                if (glm::dot(glm::vec3(p), shadowCenter) + p.w < -shadowRadius) { inCascade = false; break; }
+            }
+            if (!inCascade) continue;
+
             _PushConstantsData pc = obj.pc_data;
             pc.lightSpaceMatrix = scene_data.cascadeViewProjMatrices[cascade];
             
             vkCmdPushConstants(command_buffer, shadow_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(_PushConstantsData), &pc);
             
-            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_layout, 0, 1, &scene_data.descriptorSets[obj.dc_index], 0, nullptr);
+            vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_layout, 0, 1, &scene_data.descriptorSets[current_frame * scene_data.descriptorStride + obj.dc_index], 0, nullptr);
 
             VkBuffer vertexBuffers[] = {obj.vertexBuffer};
             VkDeviceSize offsets[] = {0};
@@ -1488,7 +1532,8 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
 
     memcpy(ubo.cascadeViewProjMatrices, scene_data.cascadeViewProjMatrices, sizeof(ubo.cascadeViewProjMatrices));
     ubo.cascadeSplits = scene_data.cascadeSplits;
-    memcpy(scene_data.uniformBufferMapped, &ubo, sizeof(ubo));
+    ubo.cascadeTexelSizes = scene_data.cascadeTexelSizes;
+    memcpy(scene_data.uniformBuffersMapped[current_frame], &ubo, sizeof(ubo));
 
     glm::mat4 vp = glm::transpose(scene_data.proj * scene_data.view);
 
@@ -1530,7 +1575,7 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
 
         if (!visible) continue;
 
-        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0, 1, &scene_data.descriptorSets[it->dc_index], 0, nullptr); 
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0, 1, &scene_data.descriptorSets[current_frame * scene_data.descriptorStride + it->dc_index], 0, nullptr);
 
         vkCmdPushConstants(command_buffer, pipeline_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(it->pc_data), &it->pc_data);
         VkBuffer vertexBuffers[] = {it->vertexBuffer};
@@ -1542,7 +1587,7 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
         vkCmdDrawIndexed(command_buffer, static_cast<uint32_t>(it->indices.size()), 1, 0, 0, 0);
     }
 
-    recordSkyboxDraw(command_buffer, skybox, scene_data.skyboxSet, pipeline_layout, extent);
+    recordSkyboxDraw(command_buffer, skybox, scene_data.skyboxSets[current_frame], pipeline_layout, extent);
 
     vkCmdEndRenderPass(command_buffer);
 
@@ -2405,8 +2450,18 @@ void createShadowResources(VkImage& shadowImage, VmaAllocation& shadowImageMemor
     renderPassInfo.pAttachments = &depthAttachment;
     renderPassInfo.subpassCount = 1;
     renderPassInfo.pSubpasses = &subpass;
-    renderPassInfo.dependencyCount = 1;
-    renderPassInfo.pDependencies = &dependency;
+
+    VkSubpassDependency toMain{};
+    toMain.srcSubpass = 0;
+    toMain.dstSubpass = VK_SUBPASS_EXTERNAL;
+    toMain.srcStageMask = VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    toMain.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    toMain.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    toMain.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    VkSubpassDependency shadowDependencies[] = {dependency, toMain};
+
+    renderPassInfo.dependencyCount = 2;
+    renderPassInfo.pDependencies = shadowDependencies;
     vkCreateRenderPass(device, &renderPassInfo, nullptr, &shadowRenderPass);
 
     for(int i=0; i<4; ++i) {
@@ -2422,10 +2477,15 @@ void createShadowResources(VkImage& shadowImage, VmaAllocation& shadowImageMemor
     }
 }
 
-void updateCSMData(glm::mat4* cascadeViewProjMatrices, glm::vec4* cascadeSplits, glm::mat4 view, glm::mat4 proj, glm::vec3 lightDir, float nearPlane, float farPlane) {
-    float lambda = 0.5f; 
+void updateCSMData(glm::mat4* cascadeViewProjMatrices, glm::vec4* cascadeSplits, glm::vec4* cascadeTexelSizes, glm::mat4 view, glm::mat4 proj, glm::vec3 lightDir, float nearPlane, float farPlane, glm::vec3 sceneMin, glm::vec3 sceneMax)
+{
+    for (int i = 0; i < 4; ++i) cascadeViewProjMatrices[i] = glm::mat4(1.0f);
+    *cascadeSplits = glm::vec4(farPlane);
+    *cascadeTexelSizes = glm::vec4(0.0f);
+    if (glm::dot(lightDir, lightDir) < 1e-8f || farPlane <= nearPlane) return;
+
+    const float lambda = 0.5f;
     float splits[4];
-    
     for (int i = 0; i < 4; i++) {
         float p = (float)(i + 1) / 4.0f;
         float log_val = nearPlane * std::pow(farPlane / nearPlane, p);
@@ -2433,73 +2493,76 @@ void updateCSMData(glm::mat4* cascadeViewProjMatrices, glm::vec4* cascadeSplits,
         splits[i] = lambda * log_val + (1.0f - lambda) * uniform;
     }
     *cascadeSplits = glm::vec4(splits[0], splits[1], splits[2], splits[3]);
-    
-    glm::vec3 lightDirNorm = glm::normalize(lightDir);
-    glm::mat4 invView = glm::inverse(view);
-    
-    float tanHalfFovY = std::abs(1.0f / proj[1][1]);
-    float fovY = 2.0f * std::atan(tanHalfFovY);
-    float aspect = std::abs(proj[1][1] / proj[0][0]);
+
+    const glm::vec3 lightDirNorm = glm::normalize(lightDir);
+    const glm::mat4 invView = glm::inverse(view);
+    const glm::vec3 camPos = glm::vec3(invView[3]);
+
+    const float tanHalfFovY = std::abs(1.0f / proj[1][1]);
+    const float fovY = 2.0f * std::atan(tanHalfFovY);
+    const float aspect = std::abs(proj[1][1] / proj[0][0]);
 
     for (int i = 0; i < 4; i++) {
-        float n = (i == 0) ? nearPlane : splits[i-1];
-        float f = splits[i];
-        
+        const float n = (i == 0) ? nearPlane : splits[i - 1];
+        const float f = splits[i];
+
         glm::mat4 cascadeProj = glm::perspective(fovY, aspect, n, f);
         glm::mat4 invCascadeProj = glm::inverse(cascadeProj);
-        
+
         glm::vec4 frustumCorners[8] = {
-            // Near plane (Z = 0)
             glm::vec4(-1.0f, -1.0f, 0.0f, 1.0f), glm::vec4( 1.0f, -1.0f, 0.0f, 1.0f),
             glm::vec4( 1.0f,  1.0f, 0.0f, 1.0f), glm::vec4(-1.0f,  1.0f, 0.0f, 1.0f),
-            // Far plane (Z = 1)
             glm::vec4(-1.0f, -1.0f, 1.0f, 1.0f), glm::vec4( 1.0f, -1.0f, 1.0f, 1.0f),
             glm::vec4( 1.0f,  1.0f, 1.0f, 1.0f), glm::vec4(-1.0f,  1.0f, 1.0f, 1.0f)
         };
-        
-        for(int j=0; j<8; ++j) {
+        for (int j = 0; j < 8; ++j) {
             glm::vec4 c = invCascadeProj * frustumCorners[j];
             frustumCorners[j] = c / c.w;
         }
-        
+
         glm::vec3 center(0.0f);
-        for(int j=0; j<8; ++j) {
-            glm::vec4 worldC = invView * frustumCorners[j];
-            center += glm::vec3(worldC);
-        }
+        for (int j = 0; j < 8; ++j)
+            center += glm::vec3(invView * frustumCorners[j]);
         center /= 8.0f;
-        
+
         float radius = 0.0f;
-        for(int j=0; j<8; ++j) {
-            glm::vec4 worldC = invView * frustumCorners[j];
-            float distance = glm::length(glm::vec3(worldC) - center);
-            radius = glm::max(radius, distance);
-        }
+        for (int j = 0; j < 8; ++j)
+            radius = glm::max(radius, glm::length(glm::vec3(invView * frustumCorners[j]) - center));
         radius = std::ceil(radius * 16.0f) / 16.0f;
-        
-        glm::vec3 lightEye = center - lightDirNorm * radius;
-        glm::mat4 lightView = glm::lookAt(lightEye, center, glm::vec3(0.0f, 1.0f, 0.0f));
-        
-        glm::mat4 lightOrtho = glm::ortho(-radius, radius, -radius, radius, 0.1f, radius * 2.0f + 100.0f);
+        radius = glm::max(radius, 1e-3f);
 
-        glm::mat4 lightViewProj = lightOrtho * lightView;
+        const glm::vec3 up = (std::abs(lightDirNorm.y) > 0.99f) ? glm::vec3(0.0f, 0.0f, 1.0f)
+                                                                : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 lightEye = center - lightDirNorm * radius;
+        const glm::mat4 lightView = glm::lookAt(lightEye, center, up);
 
-        glm::vec3 camPos = glm::vec3(invView[3]);
+        float zMin = 0.0f;
+        float zMax = 2.0f * radius;
+        for (int c = 0; c < 8; ++c) {
+            glm::vec3 corner((c & 1) ? sceneMax.x : sceneMin.x,
+                             (c & 2) ? sceneMax.y : sceneMin.y,
+                             (c & 4) ? sceneMax.z : sceneMin.z);
+            float d = -glm::vec3(lightView * glm::vec4(corner, 1.0f)).z;
+            zMin = glm::min(zMin, d);
+            zMax = glm::max(zMax, d);
+        }
+        const float margin = 1.0f + 0.01f * (zMax - zMin);
+        zMin -= margin;
+        zMax += margin;
 
-        glm::vec4 shadowCamPos = lightViewProj * glm::vec4(camPos, 1.0);
-        shadowCamPos = glm::vec4(glm::vec3(shadowCamPos.x, shadowCamPos.y, shadowCamPos.z) / shadowCamPos.w, shadowCamPos.w);
+        glm::mat4 lightOrtho = glm::ortho(-radius, radius, -radius, radius, zMin, zMax);
 
-        glm::vec2 shadowPixelPos = (glm::vec2(shadowCamPos.x, shadowCamPos.y)) * (float)SHADOW_MAP_WIDTH / 2.0f;
-
-        glm::vec2 roundedPixel = glm::round(shadowPixelPos);
-        glm::vec2 pixelOffset = roundedPixel - shadowPixelPos;
-
-        glm::vec2 worldOffset = pixelOffset * (2.0f / (float)SHADOW_MAP_WIDTH);
-
-        lightOrtho[3][0] += worldOffset.x;
-        lightOrtho[3][1] += worldOffset.y;
+        // texel snapping: ortho[3][0..1] is an NDC offset, so 2/W is correct
+        const glm::mat4 lightViewProj = lightOrtho * lightView;
+        glm::vec4 shadowCamPos = lightViewProj * glm::vec4(camPos, 1.0f);
+        glm::vec2 shadowPixelPos = glm::vec2(shadowCamPos.x, shadowCamPos.y) * (float)SHADOW_MAP_WIDTH / 2.0f;
+        glm::vec2 pixelOffset = glm::round(shadowPixelPos) - shadowPixelPos;
+        glm::vec2 ndcOffset = pixelOffset * (2.0f / (float)SHADOW_MAP_WIDTH);
+        lightOrtho[3][0] += ndcOffset.x;
+        lightOrtho[3][1] += ndcOffset.y;
 
         cascadeViewProjMatrices[i] = lightOrtho * lightView;
+        (*cascadeTexelSizes)[i] = 2.0f * radius / (float)SHADOW_MAP_WIDTH;
     }
 }
 
@@ -2565,8 +2628,9 @@ void createShadowPipeline(const std::string vertex_shader_path, const std::strin
     rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     
     rasterizer.depthBiasEnable = VK_TRUE;
-    rasterizer.depthBiasConstantFactor = 0.3f;
-    rasterizer.depthBiasSlopeFactor = 0.7f;
+    rasterizer.depthBiasConstantFactor = 1.25f;
+    rasterizer.depthBiasSlopeFactor = 2.0f;
+    rasterizer.depthBiasClamp = 0.0f;
 
     VkPipelineMultisampleStateCreateInfo multisampling{};
     multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;

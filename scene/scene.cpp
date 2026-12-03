@@ -40,17 +40,22 @@ void _Scene::createDescriptorSetsForScene(VkExtent2D extent, VmaAllocator alloca
 {
     scene_data.proj = glm::perspective(glm::radians(45.0f), extent.width / (float)extent.height, 0.1f, draw_distance);
 
-    createDescriptorPool(&scene_data.descriptorPool, static_cast<uint32_t>(objects.size()) + 1, allocator, device);
-    createDescriptorSets(scene_data.descriptorSets, descriptor_set_layout, static_cast<uint32_t>(objects.size()) + 1, scene_data.descriptorPool, device);
+    const uint32_t stride = static_cast<uint32_t>(objects.size()) + 1;
+    const uint32_t setCount = stride * TINY_ENGINE_MAX_FRAMES_IN_FLIGHT;
+    scene_data.descriptorStride = stride;
+    createDescriptorPool(&scene_data.descriptorPool, setCount, allocator, device);
+    createDescriptorSets(scene_data.descriptorSets, descriptor_set_layout, setCount, scene_data.descriptorPool, device);
     int i = 0;
     for (auto it = objects.begin(); it != objects.end(); ++it)
     {
-        addDescriptorSet(scene_data.descriptorSets[i], scene_data.uniformBuffer, it->textureImageView, it->metalRoughnessImageView, it->normalImageView, *it->sampler, shadow_view, shadow_sampler, scene_data.skyboxView, scene_data.skyboxSampler, device);
+        for (int f = 0; f < TINY_ENGINE_MAX_FRAMES_IN_FLIGHT; ++f)
+            addDescriptorSet(scene_data.descriptorSets[f * stride + i], scene_data.uniformBuffers[f], it->textureImageView, it->metalRoughnessImageView, it->normalImageView, *it->sampler, shadow_view, shadow_sampler, scene_data.skyboxView, scene_data.skyboxSampler, device);
         it->dc_index = i;
         ++i;
     }
 
-    createSkyboxDescriptorSet(scene_data.skyboxPool, scene_data.skyboxSet, descriptor_set_layout, scene_data.uniformBuffer, scene_data.skyboxView, scene_data.skyboxSampler, device);
+    for (int f = 0; f < TINY_ENGINE_MAX_FRAMES_IN_FLIGHT; ++f)
+        createSkyboxDescriptorSet(scene_data.skyboxPools[f], scene_data.skyboxSets[f], descriptor_set_layout, scene_data.uniformBuffers[f], scene_data.skyboxView, scene_data.skyboxSampler, device);
 
     isDescriptorSetsCreated = 1;
 }
@@ -73,15 +78,22 @@ void _Scene::deleteScene(VmaAllocator allocator, VkDevice device)
         delete_object(*it, allocator, device);
     }
 
-    if (scene_data.uniformBufferMemory != VK_NULL_HANDLE && scene_data.uniformBufferMapped != nullptr)
+    for (int f = 0; f < TINY_ENGINE_MAX_FRAMES_IN_FLIGHT; ++f)
     {
-        vmaUnmapMemory(allocator, scene_data.uniformBufferMemory);
-        scene_data.uniformBufferMapped = nullptr;
+        if (scene_data.uniformBuffersMemory[f] != VK_NULL_HANDLE && scene_data.uniformBuffersMapped[f] != nullptr)
+        {
+            vmaUnmapMemory(allocator, scene_data.uniformBuffersMemory[f]);
+            scene_data.uniformBuffersMapped[f] = nullptr;
+        }
     }
     
-    if (scene_data.uniformBuffer != VK_NULL_HANDLE)
+    for (int f = 0; f < TINY_ENGINE_MAX_FRAMES_IN_FLIGHT; ++f)
     {
-        vmaDestroyBuffer(allocator, scene_data.uniformBuffer, scene_data.uniformBufferMemory);
+        if (scene_data.uniformBuffers[f] != VK_NULL_HANDLE)
+        {
+            vmaDestroyBuffer(allocator, scene_data.uniformBuffers[f], scene_data.uniformBuffersMemory[f]);
+            scene_data.uniformBuffers[f] = VK_NULL_HANDLE;
+        }
     }
 
     if (scene_data.skyboxView != VK_NULL_HANDLE)
@@ -93,8 +105,11 @@ void _Scene::deleteScene(VmaAllocator allocator, VkDevice device)
 
     destroySkybox(skybox, device);
 
-    destroySkyboxDescriptorSet(scene_data.skyboxPool, device);
-    scene_data.skyboxPool = VK_NULL_HANDLE;
+    for (int f = 0; f < TINY_ENGINE_MAX_FRAMES_IN_FLIGHT; ++f)
+    {
+        destroySkyboxDescriptorSet(scene_data.skyboxPools[f], device);
+        scene_data.skyboxPools[f] = VK_NULL_HANDLE;
+    }
 
     destroyDescriptorPool(device);
 

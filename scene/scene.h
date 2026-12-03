@@ -15,7 +15,8 @@ class _Scene
 public:
     _Scene(VmaAllocator allocator)
     {
-        createUniformBuffer(&scene_data.uniformBuffer, &scene_data.uniformBufferMemory, &scene_data.uniformBufferMapped, allocator);
+        for (int f = 0; f < TINY_ENGINE_MAX_FRAMES_IN_FLIGHT; ++f)
+            createUniformBuffer(&scene_data.uniformBuffers[f], &scene_data.uniformBuffersMemory[f], &scene_data.uniformBuffersMapped[f], allocator);
     }
 
 public:

@@ -230,15 +230,24 @@ void Renderer::drawScene(size_t scene_id)
     vkResetCommandBuffer(m_command_buffers[current_frame], 0);
 
     auto &scene_data = m_scenes[scene_id].scene_data;
-    updateCSMData(
-        scene_data.cascadeViewProjMatrices,
-        &scene_data.cascadeSplits,
-        scene_data.view,
-        scene_data.proj,
-        scene_data.dirLight,
-        0.1f,
-        m_scenes[scene_id].draw_distance
-    );
+
+    glm::vec3 sceneMin(1e30f), sceneMax(-1e30f);
+    for (const auto &o : m_scenes[scene_id].objects)
+    {
+        if (!o.is_alive) continue;
+
+        glm::vec3 c = glm::vec3(o.pc_data.model * glm::vec4(o.localCenter, 1.0f));
+        float s = glm::length(glm::vec3(o.pc_data.model[0]));
+        s = glm::max(s, glm::length(glm::vec3(o.pc_data.model[1])));
+        s = glm::max(s, glm::length(glm::vec3(o.pc_data.model[2])));
+        float r = o.localRadius * s;
+
+        sceneMin = glm::min(sceneMin, c - glm::vec3(r));
+        sceneMax = glm::max(sceneMax, c + glm::vec3(r));
+    }
+    if (sceneMin.x > sceneMax.x) { sceneMin = glm::vec3(0.0f); sceneMax = glm::vec3(0.0f); }
+
+    updateCSMData(scene_data.cascadeViewProjMatrices, &scene_data.cascadeSplits, &scene_data.cascadeTexelSizes, scene_data.view, scene_data.proj, scene_data.dirLight, 0.1f, m_scenes[scene_id].draw_distance, sceneMin, sceneMax); 
 
     recordCommandBuffer(m_command_buffers[current_frame], m_threads, m_scenes[scene_id].objects, imageIndex, m_swap_chain_extent, m_render_pass, m_swap_chain_frame_buffers, m_graphics_pipeline, m_pipeline_layout, current_frame, m_scenes[scene_id].scene_data, m_shadow_render_pass, m_shadow_framebuffers, m_shadow_pipeline, m_shadow_pipeline_layout, m_scenes[scene_id].skybox, m_device);
     

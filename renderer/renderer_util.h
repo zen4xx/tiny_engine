@@ -25,6 +25,7 @@
 
 #define TINY_ENGINE_MAX_MSAA_QUALITY 255
 #define MAX_POINT_LIGHTS_COUNT 16
+#define TINY_ENGINE_MAX_FRAMES_IN_FLIGHT 2
 
 struct QueueFamilyIndices
 {
@@ -116,6 +117,7 @@ struct _UniformBufferObject
 
     alignas(16) glm::mat4 cascadeViewProjMatrices[4];
     alignas(16) glm::vec4 cascadeSplits;
+    alignas(16) glm::vec4 cascadeTexelSizes;
 };
 
 struct _PushConstantsData
@@ -286,13 +288,15 @@ struct _SceneData
     
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> descriptorSets;
+    uint32_t descriptorStride = 0;
     
-    VkBuffer uniformBuffer = VK_NULL_HANDLE;
-    VmaAllocation uniformBufferMemory = VK_NULL_HANDLE;
-    void *uniformBufferMapped = nullptr;
+    VkBuffer uniformBuffers[TINY_ENGINE_MAX_FRAMES_IN_FLIGHT] = {};
+    VmaAllocation uniformBuffersMemory[TINY_ENGINE_MAX_FRAMES_IN_FLIGHT] = {};
+    void *uniformBuffersMapped[TINY_ENGINE_MAX_FRAMES_IN_FLIGHT] = {};
 
     glm::mat4 cascadeViewProjMatrices[4] = { glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f) };
     glm::vec4 cascadeSplits = glm::vec4(0.0f);
+    glm::vec4 cascadeTexelSizes = glm::vec4(0.0f);
 
     VkSampler skyboxSampler = VK_NULL_HANDLE;
     VkImage skyboxImage = VK_NULL_HANDLE;
@@ -301,6 +305,8 @@ struct _SceneData
 
     VkDescriptorPool skyboxPool = VK_NULL_HANDLE; 
     VkDescriptorSet skyboxSet = VK_NULL_HANDLE;
+    VkDescriptorPool skyboxPools[TINY_ENGINE_MAX_FRAMES_IN_FLIGHT] = {};
+    VkDescriptorSet skyboxSets[TINY_ENGINE_MAX_FRAMES_IN_FLIGHT] = {};
 };
 
 struct EnvSun {
@@ -343,7 +349,7 @@ void createColorResources(VkImage &color_image, VmaAllocation &color_image_memor
 void computeBoundingSphere(_Object& obj);
 void createShadowResources(VkImage& shadowImage, VmaAllocation& shadowImageMemory, VkImageView& shadowImageView, VkImageView shadowLayerImageViews[4], VkSampler& shadowSampler, VkRenderPass& shadowRenderPass, VkFramebuffer shadowFramebuffers[4], VkPhysicalDevice physical_device, VkDevice device, VmaAllocator allocator);
 void createShadowPipeline(const std::string vertex_shader_path, VkPipelineLayout *pipeline_layout, VkRenderPass render_pass, VkPipeline *pipeline, VkDevice device);
-void updateCSMData(glm::mat4* cascadeViewProjMatrices, glm::vec4* cascadeSplits, glm::mat4 view, glm::mat4 proj, glm::vec3 lightDir, float nearPlane, float farPlane);
+void updateCSMData(glm::mat4* cascadeViewProjMatrices, glm::vec4* cascadeSplits, glm::vec4* cascadeTexelSizes, glm::mat4 view, glm::mat4 proj, glm::vec3 lightDir, float nearPlane, float farPlane, glm::vec3 sceneMin, glm::vec3 sceneMax);
 void createShadowPipeline(const std::string vertex_shader_path, const std::string frag_shader_path, VkShaderModule *shadow_vert_shader_module, VkShaderModule *shadow_frag_shader_module, VkDescriptorSetLayout *descriptor_set_layout, std::vector<VkDynamicState> dynamic_states, VkPipelineLayout *pipeline_layout, VkPipeline *pipeline, VkRenderPass shadow_render_pass, VkDevice device);
 void generateMipmaps(VkImage image, VkFormat imageFormat, int32_t texWidth, int32_t texHeight, uint32_t mipLevels, VkDevice device, VkPhysicalDevice physicalDevice, VkCommandPool commandPool, VkQueue graphicsQueue);
 

@@ -46,6 +46,7 @@ layout(binding = 0) uniform UniformBufferObject {
 
     mat4 cascadeViewProjMatrices[4];
     vec4 cascadeSplits;
+    vec4 cascadeTexelSizes;
 } ubo;
 
 // --- PBR Lighting Functions ---
@@ -120,6 +121,20 @@ float PCF3x3(vec3 shadowCoord, int cascadeIndex) {
         }
     }
     return shadow / 9.0;
+}
+
+float SampleCascade(vec3 pos, vec3 N, int cascadeIndex) {
+    float texelWorld = ubo.cascadeTexelSizes[cascadeIndex];
+    vec3 biasedPos = pos + N * (texelWorld * 1.5);
+
+    vec4 sc = ubo.cascadeViewProjMatrices[cascadeIndex] * vec4(biasedPos, 1.0);
+    sc.xyz = sc.xyz / sc.w;
+    sc.xy = sc.xy * 0.5 + 0.5;
+
+    if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z < 0.0 || sc.z > 1.0)
+        return 1.0;
+
+    return PCF3x3(sc.xyz, cascadeIndex);
 }
 
 vec3 ACESFilm(vec3 x) {
@@ -202,19 +217,18 @@ void main() {
             int cascadeIndex = 3;
             if (viewDepth < ubo.cascadeSplits.x) cascadeIndex = 0;
             else if (viewDepth < ubo.cascadeSplits.y) cascadeIndex = 1;
-            else if (viewDepth < ubo.cascadeSplits.z) cascadeIndex = 2;
+            else if (viewDepth < ubo.cascadeSplits.z) cascadeIndex = 2; 
 
-            // Normal Offset Bias
-            float normalOffsetScale = 0.15;
-            vec3 biasedFragPos = fragPos + N * normalOffsetScale;
+            shadow = SampleCascade(fragPos, N, cascadeIndex);
 
-            vec4 shadowCoord = ubo.cascadeViewProjMatrices[cascadeIndex] * vec4(biasedFragPos, 1.0);
-            shadowCoord.xyz = shadowCoord.xyz / shadowCoord.w;
-            shadowCoord.xy = shadowCoord.xy * 0.5 + 0.5;
-            
-            shadowCoord.z -= 0.0005; 
+            if (cascadeIndex < 3) {
+                float splitEnd = ubo.cascadeSplits[cascadeIndex];
+                float splitStart = (cascadeIndex == 0) ? 0.0 : ubo.cascadeSplits[cascadeIndex - 1];
+                float band = max((splitEnd - splitStart) * 0.15, 1e-4);
+                float t = clamp((viewDepth - (splitEnd - band)) / band, 0.0, 1.0);
+                if (t > 0.0) shadow = mix(shadow, SampleCascade(fragPos, N, cascadeIndex + 1), t);
+            }
 
-            shadow = PCF3x3(shadowCoord.xyz, cascadeIndex);
             Lo += shadow * ShadeLight(L, V, N, radiance, albedo, F0, metallic, roughness);
         }
     }

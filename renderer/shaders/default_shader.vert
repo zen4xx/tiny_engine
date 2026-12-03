@@ -19,6 +19,7 @@ layout(binding = 0) uniform UniformBufferObject {
     // CSM Data
     mat4 cascadeViewProjMatrices[4];
     vec4 cascadeSplits;
+    vec4 cascadeTexelSizes;
 } ubo;
 
 // --- Push Constants ---
