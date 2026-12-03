@@ -42,7 +42,7 @@ int main()
     glm::mat4 view2 = glm::lookAt(glm::vec3(0.0f, -5.0f, -3.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
 
     size_t main = engine.createScene(); 
-    size_t secondary = engine.createScene();
+    size_t secondary = engine.createScene("metro_noord_2k.hdr");
 
     engine.setDirLight(main, glm::normalize(-engine.getSceneEnv(main).toSun));
     engine.setDirLight(secondary, glm::vec3(-2.0f, 0.5f, -0.5f));
