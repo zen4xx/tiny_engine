@@ -116,9 +116,9 @@ int main()
         if(engine.isKeyPressed(GLFW_KEY_UP))
             hpos.z -= speed * engine.getDeltaTime();
 
-        // engine.setView(main, camera.GetViewMatrix());
+        engine.setView(main, camera.GetViewMatrix());
 
-        engine.setView(main, glm::lookAt(glm::vec3(sin((float)glfwGetTime()) * 12, -1.f, cos((float)glfwGetTime()) * 12), glm::vec3(1.f, 0, 0), glm::vec3(0.0f, 1.0f, 0.0f)));
+        // engine.setView(main, glm::lookAt(glm::vec3(sin((float)glfwGetTime()) * 12, -1.f, cos((float)glfwGetTime()) * 12), glm::vec3(1.f, 0, 0), glm::vec3(0.0f, 1.0f, 0.0f)));
 
         double t = glfwGetTime();
         glm::vec3 pos(sin(t) * 2 , -1, cos(t) * 2);

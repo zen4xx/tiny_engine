@@ -1,6 +1,7 @@
 #include "renderer.h"
 #include "renderer_util.h"
 #include "../error_handler/error_handler.h"
+#include "skybox.h"
 #include <cstddef>
 #include <fstream>
 #include <iostream>
@@ -239,7 +240,7 @@ void Renderer::drawScene(size_t scene_id)
         m_scenes[scene_id].draw_distance
     );
 
-    recordCommandBuffer(m_command_buffers[current_frame], m_threads, m_scenes[scene_id].objects, imageIndex, m_swap_chain_extent, m_render_pass, m_swap_chain_frame_buffers, m_graphics_pipeline, m_pipeline_layout, current_frame, m_scenes[scene_id].scene_data, m_shadow_render_pass, m_shadow_framebuffers, m_shadow_pipeline, m_shadow_pipeline_layout, m_device);
+    recordCommandBuffer(m_command_buffers[current_frame], m_threads, m_scenes[scene_id].objects, imageIndex, m_swap_chain_extent, m_render_pass, m_swap_chain_frame_buffers, m_graphics_pipeline, m_pipeline_layout, current_frame, m_scenes[scene_id].scene_data, m_shadow_render_pass, m_shadow_framebuffers, m_shadow_pipeline, m_shadow_pipeline_layout, m_scenes[scene_id].skybox, m_device);
     
     VkSubmitInfo submitInfo = {};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;

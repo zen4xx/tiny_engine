@@ -1,3 +1,4 @@
+#include "skybox.h"
 #include <cstdint>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <cstddef>
@@ -1253,7 +1254,7 @@ void recordSecondary(ThreadData *thread, const std::vector<_Object> &objects, co
 
     thread->is_cmd_buffer_recorded = 1;
 }
-void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData> &threads, const std::vector<_Object> &objects, uint32_t image_index, const VkExtent2D &extent, const VkRenderPass &render_pass, const std::vector<VkFramebuffer> &framebuffers, const VkPipeline &graphics_pipeline, const VkPipelineLayout &pipeline_layout, uint32_t current_frame, const _SceneData &scene_data, VkRenderPass shadow_pass, const std::vector<VkFramebuffer> &shadow_framebuffers, const VkPipeline &shadow_pipeline, const VkPipelineLayout &shadow_layout, VkDevice device)
+void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData> &threads, const std::vector<_Object> &objects, uint32_t image_index, const VkExtent2D &extent, const VkRenderPass &render_pass, const std::vector<VkFramebuffer> &framebuffers, const VkPipeline &graphics_pipeline, const VkPipelineLayout &pipeline_layout, uint32_t current_frame, const _SceneData &scene_data, VkRenderPass shadow_pass, const std::vector<VkFramebuffer> &shadow_framebuffers, const VkPipeline &shadow_pipeline, const VkPipelineLayout &shadow_layout, const Skybox &skybox, VkDevice device)
 {
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -1374,6 +1375,7 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
         ++i;
     }
 
+    recordSkyboxDraw(command_buffer, skybox, scene_data.skyboxSet, pipeline_layout, extent);
     vkCmdEndRenderPass(command_buffer);
 
     res = vkEndCommandBuffer(command_buffer);
@@ -1384,7 +1386,7 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
 #endif
 
 #ifdef TINY_ENGINE_NO_SECONDARY_CMD_BUFFERS
-void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData> &threads, const std::vector<_Object> &objects, uint32_t image_index, const VkExtent2D &extent, const VkRenderPass &render_pass, const std::vector<VkFramebuffer> &framebuffers, const VkPipeline &graphics_pipeline, const VkPipelineLayout &pipeline_layout, uint32_t current_frame, const _SceneData &scene_data, VkRenderPass shadow_pass, const std::vector<VkFramebuffer> &shadow_framebuffers, const VkPipeline &shadow_pipeline, const VkPipelineLayout &shadow_layout, VkDevice device)
+void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData> &threads, const std::vector<_Object> &objects, uint32_t image_index, const VkExtent2D &extent, const VkRenderPass &render_pass, const std::vector<VkFramebuffer> &framebuffers, const VkPipeline &graphics_pipeline, const VkPipelineLayout &pipeline_layout, uint32_t current_frame, const _SceneData &scene_data, VkRenderPass shadow_pass, const std::vector<VkFramebuffer> &shadow_framebuffers, const VkPipeline &shadow_pipeline, const VkPipelineLayout &shadow_layout, const Skybox &skybox, VkDevice device);
 {
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -1539,6 +1541,9 @@ void recordCommandBuffer(VkCommandBuffer command_buffer, std::vector<ThreadData>
 
         vkCmdDrawIndexed(command_buffer, static_cast<uint32_t>(it->indices.size()), 1, 0, 0, 0);
     }
+
+    recordSkyboxDraw(command_buffer, skybox, scene_data.skyboxSet, pipeline_layout, extent);
+
     vkCmdEndRenderPass(command_buffer);
 
     vkEndCommandBuffer(command_buffer);

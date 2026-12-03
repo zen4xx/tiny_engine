@@ -9,6 +9,7 @@
 #include <fstream>
 #include <vector>
 #include <vulkan/vulkan_core.h>
+#include "skybox.h"
 
 namespace tiny_engine
 {
@@ -81,7 +82,7 @@ public:
 
         uint32_t mip_levels = 0;
         VkFormat env_format = createEnvironmentTextureImage(env_path.c_str(), sd.skyboxImage, sd.skyboxMemory, m_allocator, m_command_pool, m_graphics_queue, m_device, m_physical_device, mip_levels, &m_scenes[scene_id].env);
-
+        createSkybox(m_scenes[scene_id].skybox, "tiny_engine_assets/shaders/skybox.vert.spv", "tiny_engine_assets/shaders/skybox.frag.spv", m_descriptor_set_layout, m_pipeline_layout, m_render_pass, m_msaa_samples, m_device);
         createTextureImageView(&sd.skyboxView, sd.skyboxImage, m_device, mip_levels, env_format);
         // Longitude wraps around (REPEAT U); latitude must clamp at the poles (CLAMP V).
         createTextureSampler(&sd.skyboxSampler, m_physical_device, m_device, mip_levels,

@@ -6,6 +6,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include "../include/vk_mem_alloc.h"
 #include "../renderer/renderer_util.h"
+#include "../renderer/skybox.h"
 
 void delete_object(_Object &obj, VmaAllocator allocator, VkDevice device);
 
@@ -34,6 +35,7 @@ public:
     float draw_distance = 10;
 
     EnvSun env{};
+    Skybox skybox;
 
     _SceneData scene_data;
 };

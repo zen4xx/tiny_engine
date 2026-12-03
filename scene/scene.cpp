@@ -1,5 +1,6 @@
 #include "scene.h"
 #include "renderer_util.h"
+#include "skybox.h"
 #include <vulkan/vulkan_core.h>
 #include <vector>
 
@@ -39,8 +40,8 @@ void _Scene::createDescriptorSetsForScene(VkExtent2D extent, VmaAllocator alloca
 {
     scene_data.proj = glm::perspective(glm::radians(45.0f), extent.width / (float)extent.height, 0.1f, draw_distance);
 
-    createDescriptorPool(&scene_data.descriptorPool, static_cast<uint32_t>(objects.size()), allocator, device);
-    createDescriptorSets(scene_data.descriptorSets, descriptor_set_layout, static_cast<uint32_t>(objects.size()), scene_data.descriptorPool, device);
+    createDescriptorPool(&scene_data.descriptorPool, static_cast<uint32_t>(objects.size()) + 1, allocator, device);
+    createDescriptorSets(scene_data.descriptorSets, descriptor_set_layout, static_cast<uint32_t>(objects.size()) + 1, scene_data.descriptorPool, device);
     int i = 0;
     for (auto it = objects.begin(); it != objects.end(); ++it)
     {
@@ -48,6 +49,9 @@ void _Scene::createDescriptorSetsForScene(VkExtent2D extent, VmaAllocator alloca
         it->dc_index = i;
         ++i;
     }
+
+    createSkyboxDescriptorSet(scene_data.skyboxPool, scene_data.skyboxSet, descriptor_set_layout, scene_data.uniformBuffer, scene_data.skyboxView, scene_data.skyboxSampler, device);
+
     isDescriptorSetsCreated = 1;
 }
 
@@ -86,6 +90,11 @@ void _Scene::deleteScene(VmaAllocator allocator, VkDevice device)
         vmaDestroyImage(allocator, scene_data.skyboxImage, scene_data.skyboxMemory);
     if (scene_data.skyboxSampler != VK_NULL_HANDLE)
         vkDestroySampler(device, scene_data.skyboxSampler, nullptr);
+
+    destroySkybox(skybox, device);
+
+    destroySkyboxDescriptorSet(scene_data.skyboxPool, device);
+    scene_data.skyboxPool = VK_NULL_HANDLE;
 
     destroyDescriptorPool(device);
 
